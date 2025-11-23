@@ -16,8 +16,11 @@ model User {
   email         String    @unique
   name          String?
   imageUrl      String?
-  industry      String?
-  industryInsight IndustryInsight? @relation(fields: [industry], references: [industry])
+  
+  // Fixed: Changed to reference the ID of IndustryInsight
+  industryInsightId String?
+  industryInsight   IndustryInsight? @relation(fields: [industryInsightId], references: [id])
+  
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -28,12 +31,14 @@ model User {
   assessments   Assessment[]
   resume        Resume?
   coverLetter   CoverLetter[]
+  
+  @@index([industryInsightId])
 }
 
 model Assessment {
   id            String    @id @default(cuid())
   userId        String
-  user          User      @relation(fields: [userId], references: [id])
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   quizScore     Float
   questions     Json
   category      String
@@ -47,7 +52,7 @@ model Assessment {
 model Resume {
   id          String    @id @default(cuid())
   userId      String    @unique
-  user        User      @relation(fields: [userId], references: [id])
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   content     String    @db.Text
   atsScore    Float?
   feedback    String?
@@ -58,7 +63,7 @@ model Resume {
 model CoverLetter {
   id              String    @id @default(cuid())
   userId          String
-  user            User      @relation(fields: [userId], references: [id])
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   content         String    @db.Text
   jobDescription  String?
   companyName     String

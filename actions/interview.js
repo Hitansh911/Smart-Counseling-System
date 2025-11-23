@@ -31,17 +31,22 @@ export async function generateQuiz() {
   const user = await db.user.findUnique({
     where: { clerkUserId: userId },
     select: {
-      industry: true,
       skills: true,
+      industryInsight: {
+        select: {
+          industry: true
+        }
+      }
     },
   });
 
   if (!user) throw new Error("User not found");
 
+  // Get industry from the relation
+  const industry = user.industryInsight?.industry || "general technology";
+
   const prompt = `
-    Generate 10 technical interview questions for a ${
-      user.industry
-    } professional${
+    Generate 10 technical interview questions for a ${industry} professional${
     user.skills?.length ? ` with expertise in ${user.skills.join(", ")}` : ""
   }.
     
@@ -100,6 +105,14 @@ export async function saveQuizResult(questions, answers, score) {
 
   const user = await db.user.findUnique({
     where: { clerkUserId: userId },
+    select: {
+      id: true,
+      industryInsight: {
+        select: {
+          industry: true
+        }
+      }
+    }
   });
 
   if (!user) throw new Error("User not found");
@@ -123,8 +136,11 @@ export async function saveQuizResult(questions, answers, score) {
       )
       .join("\n\n");
 
+    // Get industry from the relation
+    const industry = user.industryInsight?.industry || "technical";
+
     const improvementPrompt = `
-      The user got the following ${user.industry} technical interview questions wrong:
+      The user got the following ${industry} technical interview questions wrong:
 
       ${wrongQuestionsText}
 

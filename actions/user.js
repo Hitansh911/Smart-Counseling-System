@@ -7,7 +7,6 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 // Assuming generateAIInsights is in actions/dashboard.js
 import { generateAIInsights } from "./dashboard"; 
-// You might also want to use Zod for validation, but is omitted here for simplicity
 
 // ---
 // ## 1. Update User Profile and Industry Insight
@@ -32,26 +31,30 @@ export async function updateUser(data) {
     // Start a transaction to handle both insight generation/creation and user update
     const result = await db.$transaction(
       async (tx) => {
+        let industryInsight = null;
+
         // 1. Check if an industry insight already exists for the chosen industry
-        let industryInsight = await tx.industryInsight.findUnique({
-          where: {
-            industry: data.industry,
-          },
-        });
-
-        // 2. If insight doesn't exist, generate and create it
-        if (!industryInsight) {
-          // generateAIInsights must be working and using a correct model (e.g., gemini-2.5-flash)
-          const insights = await generateAIInsights(data.industry); 
-
-          industryInsight = await db.industryInsight.create({
-            data: {
+        if (data.industry) {
+          industryInsight = await tx.industryInsight.findUnique({
+            where: {
               industry: data.industry,
-              ...insights,
-              // Set next update date (e.g., 7 days from now)
-              nextUpdate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), 
             },
           });
+
+          // 2. If insight doesn't exist, generate and create it
+          if (!industryInsight) {
+            // generateAIInsights must be working and using a correct model
+            const insights = await generateAIInsights(data.industry); 
+
+            industryInsight = await tx.industryInsight.create({
+              data: {
+                industry: data.industry,
+                ...insights,
+                // Set next update date (e.g., 7 days from now)
+                nextUpdate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), 
+              },
+            });
+          }
         }
 
         // 3. Update the user's profile information
@@ -60,10 +63,15 @@ export async function updateUser(data) {
             id: user.id, // Use the internal database ID
           },
           data: {
-            industry: data.industry,
             experience: data.experience,
             bio: data.bio,
             skills: data.skills,
+            // Connect to industry insight if it exists
+            ...(industryInsight && {
+              industryInsight: {
+                connect: { id: industryInsight.id }
+              }
+            })
           },
         });
 
@@ -96,23 +104,39 @@ export async function getUserOnboardingStatus() {
   }
 
   try {
-    // Efficiently query the user, selecting only the 'industry' field
+    // Query the user with the correct field
     const user = await db.user.findUnique({
       where: {
-        clerkUserId: userId,
+        clerkUserId: userId  // Use the actual userId from auth, not hardcoded
       },
       select: {
-        industry: true,
-      },
+        id: true,
+        bio: true,
+        experience: true,
+        skills: true,
+        industryInsightId: true,
+        industryInsight: {
+          select: {
+            industry: true
+          }
+        }
+      }
     });
 
     if (!user) {
       throw new Error("User not found");
     }
 
-    // Check if the 'industry' field has a value to determine onboarding status
+    // Check if user has completed onboarding (has industry insight)
     return {
-      isOnboarded: !!user.industry,
+      isOnboarded: !!user.industryInsightId,
+      user: {
+        id: user.id,
+        industry: user.industryInsight?.industry,
+        bio: user.bio,
+        experience: user.experience,
+        skills: user.skills
+      }
     };
   } catch (error) {
     console.error("Error checking onboarding status:", error?.message || error);
